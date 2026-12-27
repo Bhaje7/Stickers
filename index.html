@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Sticker Shop</title>
+<style>
+  :root { --navy:#0a1a3f; --navy2:#13285c; --white:#fff; --soft:#b9c6e6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--navy); color:var(--white); }
+  [hidden] { display:none !important; }
+  nav { position:sticky; top:0; z-index:2; display:flex; justify-content:space-between; align-items:center;
+        padding:14px 20px; background:var(--navy); border-bottom:1px solid var(--navy2); }
+  nav a { color:var(--white); text-decoration:none; font-weight:700; }
+  button { font:inherit; font-weight:600; cursor:pointer; border:2px solid var(--white); border-radius:999px;
+           padding:10px 20px; background:transparent; color:var(--white); }
+  button.solid { background:var(--white); color:var(--navy); }
+  main { max-width:900px; margin:auto; padding:20px; }
+  h1,h2 { text-align:center; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:20px; }
+  .card { display:block; background:var(--white); color:var(--navy); border-radius:16px; padding:14px;
+          text-align:center; text-decoration:none; }
+  .card img { width:100%; aspect-ratio:1; object-fit:contain; }
+  .slider { position:relative; max-width:460px; margin:auto; }
+  .track { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none;
+           background:var(--white); border-radius:16px; }
+  .track img { flex:0 0 100%; width:100%; aspect-ratio:1; object-fit:contain; scroll-snap-align:start; cursor:zoom-in; }
+  .arrow { position:absolute; top:50%; transform:translateY(-50%); background:var(--navy); padding:6px 14px; }
+  #prev { left:8px; } #next { right:8px; }
+  .hint { text-align:center; color:var(--soft); }
+  .buy { text-align:center; margin:24px 0 60px; }
+  .buy button { margin:6px; min-width:160px; }
+  .price { font-size:1.8rem; font-weight:700; }
+  .steps { background:var(--white); color:var(--navy); border-radius:16px; padding:8px 24px 16px; margin:24px 0; }
+  .steps li { margin:10px 0; line-height:1.5; }
+  dialog { background:var(--white); color:var(--navy); border:0; border-radius:16px; padding:16px; width:min(94vw,600px); }
+  dialog::backdrop { background:rgba(0,0,0,.75); }
+  dialog button { border-color:var(--navy); color:var(--navy); }
+  dialog button.solid { background:var(--navy); color:var(--white); }
+  #zoomBox { height:60vh; overflow:auto; margin-bottom:12px; }
+  #zoomImg { display:block; width:100%; max-width:none; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:10px 0; }
+  /* 3D and realism */
+  body { background:radial-gradient(circle at 50% 0,#1b3575,var(--navy) 60%) fixed var(--navy); }
+  .grid { perspective:900px; }
+  .card { border:0; border-radius:16px; font:inherit; transform-style:preserve-3d; transition:transform .15s, box-shadow .15s;
+          background:linear-gradient(145deg,#fff,#dfe6f7); color:var(--navy); box-shadow:0 14px 28px rgba(0,0,0,.45); }
+  .card img, .card h3 { transform:translateZ(35px); }
+  .track { background:linear-gradient(145deg,#fff,#cfd9f2); box-shadow:0 20px 40px rgba(0,0,0,.5); }
+  .track img { padding:24px; }
+  button { box-shadow:0 4px 0 rgba(0,0,0,.35); }
+  button:active { transform:translateY(3px); box-shadow:0 1px 0 rgba(0,0,0,.35); }
+  .arrow:active { transform:translateY(-50%) scale(.92); }
+  #top { position:fixed; right:16px; bottom:16px; z-index:3; background:var(--white); color:var(--navy); }
+  .stage { height:150px; perspective:600px; display:flex; justify-content:center; align-items:center; }
+  .cube { width:80px; height:80px; position:relative; transform-style:preserve-3d; animation:spin 10s linear infinite; cursor:pointer; }
+  .cube span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:44px;
+          background:#fff; border:2px solid var(--soft); border-radius:10px; }
+  @keyframes spin { from { transform:rotateX(-20deg) rotateY(0); } to { transform:rotateX(-20deg) rotateY(360deg); } }
+  .drop { position:fixed; top:-60px; z-index:9; font-size:36px; pointer-events:none; animation:fall 3s linear forwards; }
+  @keyframes fall { to { transform:translateY(115vh) rotate(540deg); } }
+  #toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); z-index:10; background:#fff; color:var(--navy);
+          padding:12px 20px; border-radius:999px; font-weight:700; text-align:center; width:max-content; max-width:90vw; }
+  @media (prefers-reduced-motion:reduce) { .cube, .drop { animation:none; } .drop { display:none; } }
+  form input, form textarea { display:block; width:100%; margin:6px 0 12px; padding:10px; font:inherit;
+          border:2px solid var(--navy); border-radius:10px; }
+  .status { font-weight:700; text-align:center; }
+</style>
+</head>
+<body>
+<nav>
+  <button id="logo">My Sticker Shop</button>
+  <button id="cartBtn">Cart (<span id="count">0</span>)</button>
+</nav>
+
+<main>
+  <section id="home">
+    <div class="stage"><div class="cube" id="cube" title="Tap me"></div></div>
+    <h1>Our Stickers</h1>
+    <p class="hint">Tap a sticker to see more</p>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section id="product" hidden>
+    <p><button id="back">&larr; Back to all stickers</button></p>
+    <h1 id="name"></h1>
+    <div class="slider">
+      <div class="track" id="track"></div>
+      <button class="arrow" id="prev" aria-label="Previous photo">&lsaquo;</button>
+      <button class="arrow" id="next" aria-label="Next photo">&rsaquo;</button>
+    </div>
+    <p class="hint">Swipe for more photos &middot; tap a photo to zoom</p>
+    <div class="buy">
+      <p class="price" id="price"></p>
+      <button id="add">Add to Cart</button>
+      <button id="buyNow" class="solid">Buy Now</button>
+    </div>
+
+    <div class="steps">
+      <h2>How to stick it on</h2>
+      <ol>
+        <li>Wipe the surface and let it dry completely.</li>
+        <li>Peel a small part of the backing paper.</li>
+        <li>Line up that edge, then press it down.</li>
+        <li>Pull the backing away slowly while smoothing out bubbles.</li>
+      </ol>
+    </div>
+    <div class="steps">
+      <h2>How to peel it off</h2>
+      <ol>
+        <li>Lift one corner gently with your fingernail.</li>
+        <li>Pull slowly at a low angle. Warm it with a hair dryer on low if it resists.</li>
+        <li>Remove any glue left behind with mild soapy water. Test a hidden spot first.</li>
+      </ol>
+    </div>
+  </section>
+  <p style="text-align:center;margin:40px 0 80px"><button id="gotBtn">I received my order</button></p>
+</main>
+<button id="top" hidden>&uarr; Back to top</button>
+<div id="toast" role="status" hidden></div>
+
+<dialog id="zoom">
+  <div id="zoomBox"><img id="zoomImg" alt="Zoomed sticker"></div>
+  <div class="row">
+    <button id="out">&minus; Zoom out</button>
+    <button id="in">+ Zoom in</button>
+    <button class="solid" data-close>Close</button>
+  </div>
+</dialog>
+
+<dialog id="checkout">
+  <h2>Delivery details</h2>
+  <p id="summary" style="white-space:pre-line"></p>
+  <form id="orderForm">
+    <label>Name<input name="name" required autocomplete="name"></label>
+    <label>Mobile number<input name="mobile" type="tel" required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" title="10-digit mobile number" autocomplete="tel-national"></label>
+    <label>Address<textarea name="address" required rows="3" minlength="10" autocomplete="street-address"></textarea></label>
+    <label>PIN code<input name="pin" required inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" title="6-digit PIN code" autocomplete="postal-code"></label>
+    <p>We use these details only to deliver your order. They are emailed to us through FormSubmit. We will contact you about payment.</p>
+    <p class="status" role="status"></p>
+    <div class="row"><button type="button" data-close>Cancel</button><button class="solid">Place order</button></div>
+  </form>
+</dialog>
+
+<dialog id="got">
+  <h2>Got your stickers?</h2>
+  <form id="gotForm">
+    <label>Mobile number used for the order<input name="mobile" type="tel" required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" title="10-digit mobile number"></label>
+    <p class="status" role="status"></p>
+    <div class="row"><button type="button" data-close>Close</button><button class="solid">Yes, I received it</button></div>
+  </form>
+</dialog>
+
+<dialog id="cart">
+  <h2>Your Cart</h2>
+  <div id="items"></div>
+  <p class="row"><strong>Total</strong><strong id="total"></strong></p>
+  <div class="row">
+    <button data-close>Keep shopping</button>
+    <button class="solid" id="order">Buy Now</button>
+  </div>
+</dialog>
+
+<script>
+// ===== CHANGE THESE =====
+const EMAIL = "you@example.com";
+const STICKERS = [
+  // For real photos use: photos: ["images/cat1.jpg", "images/cat2.jpg", "images/cat3.jpg"]
+  { id:"cat",    name:"Cat Sticker",    price:49, photos: demo("cat") },
+  { id:"cactus", name:"Cactus Sticker", price:39, photos: demo("cactus") },
+  { id:"rocket", name:"Rocket Sticker", price:59, photos: demo("rocket") }
+];
+// ========================
+
+// Drawn sample stickers, used until you add real photos
+function demo(kind) {
+  const ink = 'stroke="#14204a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"';
+  const eyes = (x1, x2, y) => [x1, x2].map(x =>
+    `<ellipse cx="${x}" cy="${y}" rx="17" ry="23" fill="#14204a"/><circle cx="${x + 6}" cy="${y - 8}" r="7" fill="#fff"/>`).join("");
+  const art = {
+    cat: `<path d="M140 290 L130 130 L235 190 Q300 170 365 190 L470 130 L460 290 Q500 450 300 465 Q100 450 140 290Z" fill="url(#a)" ${ink}/>
+      <path d="M160 180 L218 215 L167 255Z M440 180 L382 215 L433 255Z" fill="#ff9fb2"/>
+      ${eyes(232, 368, 310)}
+      <path d="M285 355h30l-15 17z" fill="#e8607a" ${ink}/>
+      <path d="M300 374q-8 28-38 18M300 374q8 28 38 18M180 355l-85-12M182 385l-80 14M420 355l85-12M418 385l80 14" fill="none" ${ink}/>`,
+    cactus: `<path d="M245 420V150q55-90 110 0v270Z M248 330h-55q-60 0-60-70v-55q30-45 60 0v45h55Z M352 290h55v-60q30-45 60 0v70q0 65-60 65h-55Z" fill="url(#a)" ${ink}/>
+      <path d="M270 160v70M330 160v60M163 230v30M437 250v30" fill="none" stroke="#d9ffd9" stroke-width="8" stroke-linecap="round"/>
+      ${eyes(272, 328, 280)}<path d="M278 325q22 24 44 0" fill="none" ${ink}/>
+      <path d="M195 400h210l-28 100H223Z" fill="#e07a4f" ${ink}/><path d="M180 385h240v40H180Z" fill="#f29268" ${ink}/>`,
+    rocket: `<path d="M255 415q45 130 90 0Z" fill="#ffb21e" ${ink}/>
+      <path d="M225 300l-80 90v50l90-35Z M375 300l80 90v50l-90-35Z" fill="#e8455a" ${ink}/>
+      <path d="M300 80q110 90 80 340H220Q190 170 300 80Z" fill="url(#a)" ${ink}/>
+      <path d="M247 150q53 30 106 0Q335 108 300 80q-35 28-53 70Z" fill="#e8455a" ${ink}/>
+      <circle cx="300" cy="250" r="48" fill="#63c7ff" ${ink}/><path d="M275 235q10-18 30-20" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/>`
+  }[kind];
+  const colors = { cat:["#ffd36b","#f58a1f"], cactus:["#6fdc7c","#1d8a4a"], rocket:["#ffffff","#aebbe0"] }[kind];
+  const shape = art.replace(/(fill|stroke|stroke-width)="[^"]*"/g, "");
+  const cut = w => `<g fill="#fff" stroke="#fff" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round">${shape}</g>`;
+  const sticker = `<g filter="url(#s)">${cut(46)}</g>${art}<rect width="600" height="600" fill="url(#g)" mask="url(#m)"/>`;
+  const svg = body => "data:image/svg+xml," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 600 600">
+     <defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient>
+     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset=".25" stop-color="#fff" stop-opacity="0"/><stop offset=".4" stop-color="#fff" stop-opacity=".5"/><stop offset=".48" stop-color="#fff" stop-opacity="0"/></linearGradient>
+     <filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="4" dy="12" stdDeviation="10" flood-color="#000" flood-opacity=".4"/></filter>
+     <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="600">${cut(46)}</mask></defs>${body}</svg>`);
+  return [
+    svg(sticker),
+    svg(`<g transform="rotate(-14 300 300)">${sticker}</g>`),
+    svg(`<rect x="50" y="50" width="500" height="390" rx="26" fill="#202634"/><rect x="66" y="66" width="468" height="358" rx="16" fill="#9aa4b8"/>
+      <path d="M20 450h560l-24 45H44Z" fill="#707a90"/><g transform="translate(135 80) scale(.55)">${sticker}</g>`)
+  ];
+}
+
+const $ = id => document.getElementById(id);
+let cart = {}, current = null, scale = 1;
+try { cart = JSON.parse(localStorage.getItem("cart")) || {}; } catch (e) {}
+
+STICKERS.forEach(s => {
+  $("grid").insertAdjacentHTML("beforeend",
+    `<button class="card" data-open="${s.id}"><img src="${s.photos[0]}" alt="${s.name}">
+     <h3>${s.name}</h3><p>₹${s.price}</p></button>`);
+});
+
+function show(id) {
+  current = STICKERS.find(s => s.id === id) || null;
+  $("home").hidden = !!current;
+  $("product").hidden = !current;
+  if (current) {
+    $("name").textContent = current.name;
+    $("price").textContent = "₹" + current.price;
+    $("track").innerHTML = current.photos.map((p, i) =>
+      `<img src="${p}" alt="${current.name} photo ${i + 1}">`).join("");
+    $("track").scrollLeft = 0;
+  }
+  window.scrollTo(0, 0);
+}
+
+function slide(dir) { $("track").scrollBy({ left: dir * $("track").clientWidth, behavior:"smooth" }); }
+$("prev").onclick = () => slide(-1);
+$("next").onclick = () => slide(1);
+
+function setZoom(z) { scale = Math.min(4, Math.max(1, z)); $("zoomImg").style.width = scale * 100 + "%"; }
+$("track").onclick = e => {
+  if (e.target.tagName !== "IMG") return;
+  $("zoomImg").src = e.target.src;
+  setZoom(1);
+  $("zoom").showModal();
+};
+$("in").onclick = () => setZoom(scale + 0.5);
+$("out").onclick = () => setZoom(scale - 0.5);
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+
+function drawCart() {
+  let count = 0, total = 0;
+  $("items").innerHTML = "";
+  STICKERS.forEach(s => {
+    const q = cart[s.id];
+    if (!q) return;
+    count += q; total += q * s.price;
+    $("items").insertAdjacentHTML("beforeend",
+      `<div class="row"><span>${s.name}<br>₹${s.price} × ${q}</span>
+       <span><button data-id="${s.id}" data-n="-1">−</button>
+       <button data-id="${s.id}" data-n="1">+</button></span></div>`);
+  });
+  if (!count) $("items").textContent = "Your cart is empty.";
+  $("count").textContent = count;
+  $("total").textContent = "₹" + total;
+  $("order").disabled = !count;
+  try { localStorage.setItem("cart", JSON.stringify(cart)); } catch (e) {}
+}
+function change(id, n) {
+  cart[id] = Math.max(0, (cart[id] || 0) + n);
+  drawCart();
+}
+
+$("add").onclick = () => {
+  change(current.id, 1);
+  $("add").textContent = "Added ✓";
+  setTimeout(() => $("add").textContent = "Add to Cart", 1000);
+};
+$("buyNow").onclick = () => {
+  if (!cart[current.id]) change(current.id, 1);
+  openCheckout();
+};
+$("cartBtn").onclick = () => $("cart").showModal();
+$("items").onclick = e => {
+  if (e.target.dataset.id) change(e.target.dataset.id, Number(e.target.dataset.n));
+};
+function orderText() {
+  return STICKERS.filter(x => cart[x.id]).map(x => `${x.name} x ${cart[x.id]} = ₹${x.price * cart[x.id]}`).join("\n");
+}
+function openCheckout() {
+  $("summary").textContent = orderText() + "\nTotal: " + $("total").textContent;
+  $("orderForm").querySelector(".status").textContent = "";
+  $("checkout").showModal();
+}
+$("order").onclick = () => { $("cart").close(); openCheckout(); };
+
+// Sends an email to you through formsubmit.co
+async function sendEmail(form, subject, extra) {
+  const status = form.querySelector(".status");
+  const button = form.querySelector("button.solid");
+  button.disabled = true;
+  status.textContent = "Sending...";
+  try {
+    const reply = await fetch("https://formsubmit.co/ajax/" + EMAIL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ _subject: subject, ...Object.fromEntries(new FormData(form)), ...extra })
+    });
+    const data = await reply.json();
+    if (String(data.success) !== "true") throw new Error(data.message);
+    return true;
+  } catch (err) {
+    status.textContent = "Sorry, that did not send. Please try again.";
+    return false;
+  } finally {
+    button.disabled = false;
+  }
+}
+$("orderForm").onsubmit = async e => {
+  e.preventDefault();
+  if (!cart || !orderText()) return;
+  const ok = await sendEmail(e.target, "New sticker order", { order: orderText(), total: $("total").textContent });
+  if (!ok) return;
+  cart = {};
+  drawCart();
+  e.target.reset();
+  $("checkout").close();
+  egg("Order sent! We will contact you soon.", "🎉");
+};
+$("gotBtn").onclick = () => { $("gotForm").querySelector(".status").textContent = ""; $("got").showModal(); };
+$("gotForm").onsubmit = async e => {
+  e.preventDefault();
+  if (!await sendEmail(e.target, "Customer received their order", {})) return;
+  e.target.reset();
+  $("got").close();
+  egg("Yay! Enjoy your stickers!", "💙");
+};
+
+show();
+
+// Back buttons (also works with the phone's back button where the browser allows it)
+let pushed = false;
+$("grid").onclick = e => {
+  const card = e.target.closest("[data-open]");
+  if (!card) return;
+  show(card.dataset.open);
+  try { history.pushState({ id: card.dataset.open }, ""); pushed = true; } catch (err) {}
+};
+$("back").onclick = () => { if (pushed) history.back(); else show(); };
+window.onpopstate = e => { pushed = !!e.state; show(e.state && e.state.id); };
+$("top").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+window.onscroll = () => $("top").hidden = window.scrollY < 300;
+
+// 3D tilt on the cards
+document.querySelectorAll(".card").forEach(c => {
+  c.onpointermove = e => {
+    const r = c.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+    c.style.transform = `rotateY(${x * 22}deg) rotateX(${-y * 22}deg) scale(1.03)`;
+  };
+  c.onpointerleave = c.onpointercancel = () => c.style.transform = "";
+});
+
+// 3D cube
+["rotateY(0deg)","rotateY(90deg)","rotateY(180deg)","rotateY(-90deg)","rotateX(90deg)","rotateX(-90deg)"].forEach((turn, i) => {
+  $("cube").insertAdjacentHTML("beforeend", `<span style="transform:${turn} translateZ(40px)">${["🐱","🌵","🚀","⭐","💙","✨"][i]}</span>`);
+});
+
+// ===== Easter eggs =====
+let toastTimer;
+function egg(message, emoji) {
+  $("toast").textContent = message;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").hidden = true, 3000);
+  for (let i = 0; i < 30; i++) {
+    const d = document.createElement("span");
+    d.className = "drop";
+    d.textContent = emoji;
+    d.style.left = Math.random() * 95 + "vw";
+    d.style.animationDelay = Math.random() + "s";
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 4500);
+  }
+}
+let logoTaps = 0, cubeTaps = 0, typed = "";
+$("logo").onclick = () => {
+  show();
+  pushed = false;
+  if (++logoTaps % 5 === 0) egg("You found the sticker rain!", "⭐");
+};
+$("cube").onclick = () => { if (++cubeTaps % 3 === 0) egg("The cube likes you!", "💙"); };
+document.addEventListener("keydown", e => {
+  typed = (typed + e.key.toLowerCase()).slice(-4);
+  if (typed === "meow") egg("Meow! Cat party!", "🐱");
+  if (typed === "peel") egg("Peel party!", "✨");
+  if (typed === "navy") egg("Deep sea mode!", "🐳");
+});
+// Phone-friendly secrets
+function secret(el, times, message, emoji) {
+  let taps = 0;
+  el.addEventListener("click", () => { if (++taps % times === 0) egg(message, emoji); });
+}
+secret($("price"), 3, "Priceless!", "💎");
+secret($("add"), 5, "Sticker collector!", "🏆");
+secret($("name"), 3, "You said my name three times!", "🪄");
+document.querySelectorAll(".steps h2").forEach(h => secret(h, 3, "Sticker expert!", "🎓"));
+$("home").querySelector("h1").addEventListener("dblclick", () => egg("Rocket launch!", "🚀"));
+</script>
+</body>
+</html>
